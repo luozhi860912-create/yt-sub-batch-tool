@@ -32,3 +32,7 @@ Set `ENGLISH_LEARNING_ROOT` to the shared local素材 folder used by the downloa
 ## V5.1 time-preserving subtitle handoff
 
 Set `ENGLISH_LEARNING_ROOT` to the shared local素材 folder used by the downloader and learner. `GET /api/learning-assets/inbox` lists validated packages. `POST /api/learning-assets/translate` accepts JSON fields `content_id`, `subtitle_relative_path`, `source_language` (`en` or `zh`), `api_url`, `api_key`, and `model` (optional `title`). The API key is request-only and is not stored. The translator owns stable cue IDs and integer millisecond timestamps; the model returns translations only. A package is moved into `ready/` only after every cue ID and translation validates. It writes `cues.jsonl`, `units.jsonl`, bilingual SRT, and `article.ftts.txt` for the existing learner. Imported subtitle packages are marked ready for reading only; original audio remains unverified. Existing trilingual tasks and resume database are separate and unchanged.
+
+## V5.2 英文原音轨优先
+
+批量下载设置可勾选“优先英文原音轨”。选择器先匹配音轨语言为英文的最佳音频；没有英文音轨时回退到默认最佳音频。任务结果会记录已选音轨的语言和格式标识，素材清单只在 yt-dlp 返回英文语言元数据时标记为已验证。字幕和 Cookie 行为保持原有流程。

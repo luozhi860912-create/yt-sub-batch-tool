@@ -516,6 +516,7 @@
           <label><input id="cleanSrt" type="checkbox" checked /> 清洗字幕为纯 .srt（去标签/去重/统一时间轴）</label>
           <label><input id="skipExisting" type="checkbox" checked /> 跳过本地已有对应文件</label>
           <label><input id="useCookies" type="checkbox" checked /> 启用 Cookie</label>
+          <label><input id="preferEnglishAudio" type="checkbox" checked /> 下载音频时优先英文原音轨（找不到时回退到默认音轨）</label>
         </div>
 
         <div class="btn-bar">
@@ -794,6 +795,7 @@
           download_audio: dlAudio.checked,
           max_height: document.getElementById('maxHeight').value,
           audio_format: document.getElementById('audioFormat').value,
+          prefer_english_audio: document.getElementById('preferEnglishAudio').checked,
           clean_srt: document.getElementById('cleanSrt').checked,
           bili_threads: parseInt(document.getElementById('biliThreads').value || '12', 10),
           bili_cdn_optimize: document.getElementById('biliCdnOpt').checked,

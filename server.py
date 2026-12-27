@@ -60,6 +60,7 @@ STATE: dict[str, Any] = {
     "download_audio": False,
     "max_height": "1080",  # best | 1080 | 720
     "audio_format": "m4a",  # best | m4a | mp3
+    "prefer_english_audio": True,
     "clean_srt": True,
     "bili_threads": 12,  # 1 | 8 | 12 | 16
     "bili_cdn_optimize": True,
@@ -124,6 +125,7 @@ def load_state_from_disk() -> None:
                 "download_audio",
                 "max_height",
                 "audio_format",
+                "prefer_english_audio",
                 "clean_srt",
                 "bili_threads",
                 "bili_cdn_optimize",
@@ -645,18 +647,19 @@ def make_readonly_cookie_copy(cookie_path: Path | None) -> Path | None:
     return tmp_path
 
 
-def build_format_selector(download_video: bool, download_audio: bool, max_height: str) -> str | None:
+def build_format_selector(download_video: bool, download_audio: bool, max_height: str, prefer_english_audio: bool = False) -> str | None:
     if not download_video and not download_audio:
         return None
     h_filter = ""
     if max_height in ("1080", "720", "480"):
         h_filter = f"[height<={max_height}]"
 
+    audio = "bestaudio[language^=en]/bestaudio" if prefer_english_audio else "bestaudio"
     if download_video and download_audio:
-        return f"bestvideo{h_filter}+bestaudio/best{h_filter}/best"
+        return f"bestvideo{h_filter}+{audio}/best{h_filter}/best"
     if download_video:
         return f"bestvideo{h_filter}/bestvideo/best"
-    return "bestaudio/best"
+    return f"{audio}/best"
 
 
 def format_bytes(num: float | int | None) -> str:
@@ -939,6 +942,7 @@ def download_one_task(
     clean_srt: bool,
     bili_threads: int = 12,
     bili_cdn_optimize: bool = True,
+    prefer_english_audio: bool = False,
     progress_cb: Any = None,
 ) -> dict[str, Any]:
     os.makedirs(output_dir, exist_ok=True)
@@ -946,7 +950,7 @@ def download_one_task(
     tmp_cookie = make_readonly_cookie_copy(cookie_path)
 
     need_media = download_video or download_audio
-    fmt_selector = build_format_selector(download_video, download_audio, max_height)
+    fmt_selector = build_format_selector(download_video, download_audio, max_height, prefer_english_audio)
 
     def _emit(payload: dict[str, Any]) -> None:
         if progress_cb:
@@ -1123,6 +1127,15 @@ def download_one_task(
             # Fast Bilibili path: CDN mirror racing + multi-thread HTTP Range download
             used_bili_fast = False
             req_fmts = info.get("requested_formats") or ([info] if info.get("url") else [])
+            selected_audio = next((fmt for fmt in req_fmts if fmt.get("acodec") not in (None, "none") and fmt.get("vcodec") in (None, "none")), None)
+            if selected_audio is None and info.get("acodec") not in (None, "none"):
+                selected_audio = info
+            audio_track = {
+                "track_id": str((selected_audio or {}).get("format_id") or "") or None,
+                "language": str((selected_audio or {}).get("language") or "unknown"),
+                "kind": "original" if selected_audio else "unknown",
+                "audio_verified": bool(selected_audio and str(selected_audio.get("language") or "").lower().startswith("en")),
+            }
             if (
                 platform == "bilibili"
                 and need_media
@@ -1390,6 +1403,7 @@ def download_one_task(
             "speed_str": "",
             "size_str": "",
             "eta_str": "",
+            "audio_track": audio_track,
         }
     finally:
         if tmp_cookie and tmp_cookie.exists():
@@ -1468,6 +1482,7 @@ def worker_loop() -> None:
                 clean_srt = bool(STATE["clean_srt"])
                 bili_threads = int(STATE.get("bili_threads", 12))
                 bili_cdn_optimize = bool(STATE.get("bili_cdn_optimize", True))
+                prefer_english_audio = bool(STATE.get("prefer_english_audio", True))
 
             vid = task["video_id"]
             url = task["url"]
@@ -1528,6 +1543,7 @@ def worker_loop() -> None:
                         clean_srt=clean_srt,
                         bili_threads=bili_threads,
                         bili_cdn_optimize=bili_cdn_optimize,
+                        prefer_english_audio=prefer_english_audio,
                         progress_cb=_update_task_progress,
                     )
                     with STATE_LOCK:
@@ -1689,6 +1705,7 @@ class StartRequest(BaseModel):
     download_audio: bool = False
     max_height: str = "1080"
     audio_format: str = "m4a"
+    prefer_english_audio: bool = True
     clean_srt: bool = True
     bili_threads: int = 12
     bili_cdn_optimize: bool = True
@@ -1771,7 +1788,7 @@ def export_subtitles_to_learning_inbox(req: LearningExportRequest) -> JSONRespon
         "category": str(req.platform or task.get("platform") or "unknown"),
         "original_language": "unknown", "source_platform": req.platform or task.get("platform") or "unknown",
         "source_id": video_id, "source_url": "", "assets": assets,
-        "audio_track": {"track_id": None, "language": "unknown", "kind": "unknown", "audio_verified": False},
+        "audio_track": task.get("audio_track") or {"track_id": None, "language": "unknown", "kind": "unknown", "audio_verified": False},
         "subtitle_origin": "unknown", "en_origin": "unknown", "zh_origin": "unknown",
         "alignment_status": "needs_review", "status": "needs_translation",
         "ready_for_reading": False, "ready_for_original_listening": False,
@@ -1897,6 +1914,7 @@ def start_batch(req: StartRequest) -> JSONResponse:
         STATE["download_audio"] = bool(req.download_audio)
         STATE["max_height"] = req.max_height if req.max_height in ("best", "1080", "720", "480") else "1080"
         STATE["audio_format"] = req.audio_format if req.audio_format in ("best", "m4a", "mp3") else "m4a"
+        STATE["prefer_english_audio"] = bool(req.prefer_english_audio)
         STATE["clean_srt"] = bool(req.clean_srt)
         STATE["bili_threads"] = max(1, min(16, int(req.bili_threads)))
         STATE["bili_cdn_optimize"] = bool(req.bili_cdn_optimize)
@@ -2038,6 +2056,7 @@ def get_status() -> JSONResponse:
             "download_audio": STATE["download_audio"],
             "max_height": STATE["max_height"],
             "audio_format": STATE["audio_format"],
+            "prefer_english_audio": STATE.get("prefer_english_audio", True),
             "clean_srt": STATE["clean_srt"],
             "bili_threads": STATE.get("bili_threads", 12),
             "bili_cdn_optimize": STATE.get("bili_cdn_optimize", True),
