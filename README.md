@@ -23,7 +23,7 @@ python server.py
 
 ## V5.1 shared subtitle inbox
 
-Set the same `ENGLISH_LEARNING_ROOT` environment variable for this process and the translation/learning apps. The default is a local `英语素材库` folder under the current user profile. `POST /api/learning-assets/export-subtitles` with `{ "video_id": "...", "title": "...", "platform": "youtube|bilibili" }` copies only the finished SRT files from the configured output folder into `inbox/<content_id>/`. It does not include cookies, queue state, signed URLs, video, or audio. The package is deliberately marked `needs_translation`; its audio language remains unknown/unverified. Inspect `/api/learning-assets/inbox` to see packages.
+Set the same `ENGLISH_LEARNING_ROOT` environment variable for this process and the translation/learning apps, or create the ignored local file `learning_root.local.json` with `{ "learning_root": "D:/英语素材库" }`. The default is a local `英语素材库` folder under the current user profile. `POST /api/learning-assets/export-subtitles` with `{ "video_id": "...", "title": "...", "platform": "youtube|bilibili" }` copies only the finished SRT files from the configured output folder into `inbox/<content_id>/`. It does not include cookies, queue state, signed URLs, video, or audio. The package is deliberately marked `needs_translation`; its audio language remains unknown/unverified. Inspect `/api/learning-assets/inbox` to see packages.
 
 ## V5.1 time-preserving subtitle handoff
 

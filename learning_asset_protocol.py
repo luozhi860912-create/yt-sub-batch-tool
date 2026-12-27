@@ -9,6 +9,12 @@ UNITIZATION_VERSION = "v51-cue-unit-v1"
 
 def learning_root(configured: str | None = None) -> Path:
     value = configured or os.environ.get("ENGLISH_LEARNING_ROOT") or os.environ.get("LEARNING_ASSET_ROOT")
+    if not value:
+        local_settings = Path(__file__).with_name("learning_root.local.json")
+        try:
+            value = json.loads(local_settings.read_text(encoding="utf-8-sig")).get("learning_root")
+        except (OSError, ValueError, TypeError, AttributeError):
+            value = None
     return Path(value).expanduser().resolve() if value else (Path.home() / "英语素材库").resolve()
 
 

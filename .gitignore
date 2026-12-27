@@ -1,6 +1,7 @@
 # Local cookies and task state
 *cookie*.txt
 state.json
+learning_root.local.json
 
 # Python cache
 __pycache__/
