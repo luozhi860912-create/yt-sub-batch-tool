@@ -1,0 +1,13 @@
+# Local cookies and task state
+*cookie*.txt
+state.json
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Incomplete media and Bilibili stream parts
+*.part
+*.part.json
+*.part.json.tmp
+.bili_tmp_*

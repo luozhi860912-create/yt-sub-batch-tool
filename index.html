@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube &amp; B站 字幕/音视频严选批量下载台</title>
+  <style>
+    :root {
+      --bg: #0f1318;
+      --panel: #171d24;
+      --panel-2: #1e2630;
+      --border: #2a3441;
+      --text: #e6edf3;
+      --muted: #8b98a8;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --info: #38bdf8;
+      --purple: #c084fc;
+      --bili: #fb7299;
+      --yt: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 18px 22px 40px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.running { color: var(--accent); border-color: rgba(34, 197, 94, .45); background: rgba(34, 197, 94, .12); }
+    .pill.paused { color: var(--warn); border-color: rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .14); }
+    .pill.finished { color: var(--info); border-color: rgba(56, 189, 248, .45); background: rgba(56, 189, 248, .12); }
+    .pill.stopped { color: var(--danger); border-color: rgba(239, 68, 68, .45); background: rgba(239, 68, 68, .12); }
+
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .banner.show { display: flex; flex-wrap: wrap; }
+    .banner.warn { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .banner.ready { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 1000px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      color: #f3f6fa;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    textarea, input[type="text"], input[type="number"], select {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    textarea:focus, input:focus, select:focus { border-color: var(--accent); }
+    textarea {
+      font-family: var(--mono);
+      min-height: 315px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 680px) {
+      .row, .row-3 { grid-template-columns: 1fr; }
+    }
+
+    /* Media toggle pills */
+    .media-toggles {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .toggle-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      transition: border-color .15s, background .15s;
+      margin: 0;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .toggle-card.active {
+      border-color: rgba(34, 197, 94, .65);
+      background: rgba(34, 197, 94, .12);
+    }
+    .toggle-card input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+
+    /* Dual Cookie cards */
+    .cookie-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 720px) {
+      .cookie-grid { grid-template-columns: 1fr; }
+    }
+    .cookie-panel {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .cookie-panel.attention {
+      border-color: var(--warn);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+    }
+    .cookie-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .plat-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .plat-dot.yt { background: var(--yt); }
+    .plat-dot.bili { background: var(--bili); }
+
+    .dropzone {
+      border: 1.5px dashed #3b495a;
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+      background: rgba(15, 19, 24, 0.45);
+      cursor: pointer;
+      font-size: 12px;
+      margin-bottom: 6px;
+      transition: border-color .15s, background .15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(34, 197, 94, 0.08);
+    }
+    .cookie-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      word-break: break-all;
+      min-height: 32px;
+    }
+    .cookie-test-msg {
+      font-size: 11.5px;
+      margin-top: 6px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      display: none;
+      word-break: break-all;
+    }
+    .cookie-test-msg.show { display: block; }
+    .cookie-test-msg.ok { background: rgba(34, 197, 94, .12); color: #86efac; border: 1px solid rgba(34, 197, 94, .35); }
+    .cookie-test-msg.err { background: rgba(239, 68, 68, .12); color: #fca5a5; border: 1px solid rgba(239, 68, 68, .35); }
+
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin: 8px 0 12px;
+      font-size: 12.5px;
+    }
+    .checks label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--panel-2);
+      color: var(--text);
+      transition: opacity .15s, background .15s;
+    }
+    button:hover:not(:disabled) { opacity: 0.92; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); color: #052e16; border-color: var(--accent); }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.warn { background: rgba(245, 158, 11, .16); color: var(--warn); border-color: rgba(245, 158, 11, .45); }
+    button.danger { background: rgba(239, 68, 68, .15); color: var(--danger); border-color: rgba(239, 68, 68, .4); }
+    button.small { padding: 4px 9px; font-size: 11.5px; white-space: nowrap; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 900px) {
+      .stats { grid-template-columns: repeat(4, 1fr); }
+    }
+    .stat-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .stat-box .num { font-size: 19px; font-weight: 700; }
+    .stat-box .lbl { font-size: 11.5px; color: var(--muted); }
+    .progress-track {
+      height: 8px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #38bdf8);
+      transition: width .25s ease;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      padding: 8px 9px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: var(--panel-2);
+      position: sticky;
+      top: 0;
+    }
+    .table-wrap {
+      max-height: 360px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tag.pending { background: #26303d; color: #9fb0c3; }
+    .tag.running { background: rgba(56, 189, 248, .15); color: var(--info); }
+    .tag.completed { background: rgba(34, 197, 94, .16); color: var(--accent); }
+    .tag.skipped { background: rgba(148, 163, 184, .18); color: #cbd5e1; }
+    .tag.no_subs { background: rgba(245, 158, 11, .16); color: var(--warn); }
+    .tag.members_only { background: rgba(192, 132, 252, .16); color: var(--purple); }
+    .tag.failed { background: rgba(239, 68, 68, .16); color: var(--danger); }
+    .tag.plat-youtube { background: rgba(239, 68, 68, .16); color: #fca5a5; }
+    .tag.plat-bilibili { background: rgba(251, 114, 153, .16); color: #f9a8d4; }
+    .tag.plat-other { background: #26303d; color: #cbd5e1; }
+
+    .logs {
+      background: #0b0e12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      max-height: 190px;
+      overflow: auto;
+      color: #b7c4d4;
+      white-space: pre-wrap;
+    }
+    .mono { font-family: var(--mono); }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>
+        <span>YouTube &amp; B站 字幕/音视频严选批量下载台</span>
+        <span id="statusBadge" class="pill">空闲</span>
+      </h1>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="ytdlpBadge" class="pill">yt-dlp: 加载中...</span>
+        <span class="pill">过滤 danmaku 弹幕 · 自动清洗纯 .srt</span>
+      </div>
+    </header>
+
+    <div id="pauseBanner" class="banner warn">
+      <span id="pauseBannerText">当前已暂停</span>
+      <div style="display:flex; gap:8px;">
+        <button id="bannerUploadYtBtn" class="small" type="button">换 YouTube Cookie</button>
+        <button id="bannerUploadBiliBtn" class="small" type="button">换 B站 Cookie</button>
+        <button id="bannerResumeBtn" class="small primary" type="button">继续下载</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>
+          <span>1. 批量视频链接（支持 YT + B站混排）</span>
+          <span id="urlCount" class="muted" style="font-size:12px; font-weight:500;">0 个有效链接</span>
+        </h2>
+        <textarea id="urlsInput" placeholder="每行粘贴一个链接或 BV 号，例如：&#10;https://www.youtube.com/watch?v=Oa_iAcDDFrQ&#10;https://www.bilibili.com/video/BV1YGRbBuEBo&#10;BV1YGRbBuEBo"></textarea>
+        <div style="margin-top:8px; display:flex; justify-content:space-between; align-items:center;">
+          <span class="muted" style="font-size:12px;">自动识别 YouTube / B站并匹配对应 Cookie，按 ID 去重</span>
+          <button type="button" id="clearUrlsBtn" class="small">清空输入</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. 下载内容开关 · 双平台 Cookie · 纯 SRT 清洗</h2>
+
+        <label>分别勾选要下载的内容（可单独下字幕、单独下视频、单独下音频或自由组合）</label>
+        <div class="media-toggles">
+          <label id="lblSub" class="toggle-card active"><input id="dlSubs" type="checkbox" checked /> 下载字幕 (.srt)</label>
+          <label id="lblVid" class="toggle-card"><input id="dlVideo" type="checkbox" /> 下载视频 (.mp4)</label>
+          <label id="lblAud" class="toggle-card"><input id="dlAudio" type="checkbox" /> 下载音频 (.m4a/.mp3)</label>
+        </div>
+        <div class="muted" style="font-size:11.5px; margin:-4px 0 10px;">
+          提示：同时勾选「视频 + 音频」会保存完整有声 .mp4 <b>并额外分离存一份独立纯音频</b>；仅勾视频 = 无声纯画面；仅勾音频 = 纯音频。
+        </div>
+
+        <div class="cookie-grid">
+          <div id="ytCookiePanel" class="cookie-panel">
+            <div class="cookie-head">
+              <span><span class="plat-dot yt"></span>YouTube Cookie</span>
+              <button id="testYtBtn" class="small" type="button">检测 YT</button>
+            </div>
+            <div id="ytDropzone" class="dropzone">
+              <input id="ytCookieInput" type="file" accept=".txt" style="display:none;" />
+              点击或拖拽上传 YT cookies.txt
+            </div>
+            <div id="ytCookieMeta" class="cookie-meta">读取中...</div>
+            <div id="ytTestMsg" class="cookie-test-msg"></div>
+          </div>
+
+          <div id="biliCookiePanel" class="cookie-panel">
+            <div class="cookie-head">
+              <span><span class="plat-dot bili"></span>B站 Cookie（下字幕防412）</span>
+              <button id="testBiliBtn" class="small" type="button">检测 B站</button>
+            </div>
+            <div id="biliDropzone" class="dropzone">
+              <input id="biliCookieInput" type="file" accept=".txt" style="display:none;" />
+              点击或拖拽上传 B站 cookies.txt
+            </div>
+            <div id="biliCookieMeta" class="cookie-meta">读取中...</div>
+            <div id="biliTestMsg" class="cookie-test-msg"></div>
+          </div>
+        </div>
+
+        <div class="row-3">
+          <div>
+            <label for="outputDir">保存目录</label>
+            <input id="outputDir" type="text" value="D:\youtube" />
+          </div>
+          <div>
+            <label for="maxHeight">最高画质（下载视频时）</label>
+            <select id="maxHeight">
+              <option value="best">不限（最高画质）</option>
+              <option value="1080" selected>1080p</option>
+              <option value="720">720p</option>
+              <option value="480">480p</option>
+            </select>
+          </div>
+          <div>
+            <label for="audioFormat">纯音频格式（仅下音频时）</label>
+            <select id="audioFormat">
+              <option value="m4a" selected>M4A（推荐）</option>
+              <option value="mp3">MP3</option>
+              <option value="best">原音轨（不转码）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="priorityMode">字幕语言优先级（每集只下 1 条，已自动排除 B站弹幕）</label>
+            <select id="priorityMode">
+              <option value="lang_first">英文 &gt; 简体中文 &gt; 繁体中文 &gt; 其他（同语种人工优先于自动/AI）</option>
+              <option value="manual_first">所有人工字幕优先（人工英/简/繁/其他 &gt; 自动/AI）</option>
+            </select>
+          </div>
+          <div>
+            <label for="delaySec">单集间隔 (秒，防限流推荐 6)</label>
+            <input id="delaySec" type="number" min="0" max="60" step="0.5" value="6" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="biliThreads">B站多线程下载（方法一：Range 分片并发）</label>
+            <select id="biliThreads">
+              <option value="16">16 线程（极限跑满带宽）</option>
+              <option value="12" selected>12 线程（推荐高速稳健）</option>
+              <option value="8">8 线程（温和并发）</option>
+              <option value="1">1 线程（原生 yt-dlp）</option>
+            </select>
+          </div>
+          <div>
+            <label for="biliCdnOpt">B站 CDN 智能优选（方法二：自动避开慢节点）</label>
+            <label for="biliCdnOpt" style="display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 12px;border:1px solid #2b3545;border-radius:10px;background:#0e141d;cursor:pointer;margin:0;color:#e6edf3;font-size:13px;">
+              <input id="biliCdnOpt" type="checkbox" checked style="width:auto;margin:0;" />
+              <span>下载前并行测速并切换最快国内节点</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="checks">
+          <label><input id="cleanSrt" type="checkbox" checked /> 清洗字幕为纯 .srt（去标签/去重/统一时间轴）</label>
+          <label><input id="skipExisting" type="checkbox" checked /> 跳过本地已有对应文件</label>
+          <label><input id="useCookies" type="checkbox" checked /> 启用 Cookie</label>
+        </div>
+
+        <div class="btn-bar">
+          <button id="startBtn" class="primary" type="button">开始批量下载</button>
+          <button id="pauseBtn" class="warn" type="button" disabled>暂停</button>
+          <button id="stopBtn" class="danger" type="button" disabled>停止</button>
+          <button id="retryBtn" type="button" disabled>重试失败/未完成</button>
+          <button id="exportBtn" type="button" disabled>复制遗漏链接</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>3. 实时监控面板</span>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span id="timeInfo" class="muted" style="font-size:12px; font-weight:500;"></span>
+          <button id="clearBoardBtn" class="small" type="button">清空记录</button>
+        </div>
+      </h2>
+
+      <div class="stats">
+        <div class="stat-box"><div id="cntTotal" class="num">0</div><div class="lbl">总计</div></div>
+        <div class="stat-box"><div id="cntCompleted" class="num" style="color:var(--accent)">0</div><div class="lbl">新下载成功</div></div>
+        <div class="stat-box"><div id="cntSkipped" class="num" style="color:#cbd5e1">0</div><div class="lbl">本地已有跳过</div></div>
+        <div class="stat-box"><div id="cntFailed" class="num" style="color:var(--danger)">0</div><div class="lbl">失败(限流/异常)</div></div>
+        <div class="stat-box"><div id="cntMembers" class="num" style="color:var(--purple)">0</div><div class="lbl">会员专享</div></div>
+        <div class="stat-box"><div id="cntNoSubs" class="num" style="color:var(--warn)">0</div><div class="lbl">确认无字幕</div></div>
+        <div class="stat-box"><div id="cntPending" class="num" style="color:var(--info)">0</div><div class="lbl">排队/进行中</div></div>
+      </div>
+
+      <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+
+      <div id="liveProgressBox" style="display:none; background:var(--panel-2); border:1px solid rgba(56,189,248,.38); border-radius:9px; padding:10px 12px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+          <span id="liveStageText" style="color:var(--info); font-weight:600;">准备中...</span>
+          <span id="liveMetricText" class="mono muted" style="font-size:12px;">0%</span>
+        </div>
+        <div class="progress-track" style="margin-bottom:0; height:10px;">
+          <div id="liveTaskFill" class="progress-fill" style="width:0%; background:linear-gradient(90deg, #38bdf8, #22c55e);"></div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:42px;">#</th>
+              <th style="width:66px;">平台</th>
+              <th style="width:128px;">视频 ID</th>
+              <th>视频标题 / 链接</th>
+              <th style="width:165px;">命中字幕 / 类型</th>
+              <th style="width:98px;">状态</th>
+              <th>输出文件 / 错误原因</th>
+            </tr>
+          </thead>
+          <tbody id="taskBody">
+            <tr><td colspan="7" class="muted" style="text-align:center; padding:24px;">暂无任务，请粘贴 YouTube 或 B站 链接并点击「开始批量下载」</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <label>实时运行日志</label>
+      <div id="logsBox" class="logs">等待启动...</div>
+    </div>
+  </div>
+
+  <script>
+    const urlsInput = document.getElementById('urlsInput');
+    const urlCountEl = document.getElementById('urlCount');
+
+    const dlSubs = document.getElementById('dlSubs');
+    const dlVideo = document.getElementById('dlVideo');
+    const dlAudio = document.getElementById('dlAudio');
+    const lblSub = document.getElementById('lblSub');
+    const lblVid = document.getElementById('lblVid');
+    const lblAud = document.getElementById('lblAud');
+
+    const ytDropzone = document.getElementById('ytDropzone');
+    const ytCookieInput = document.getElementById('ytCookieInput');
+    const ytCookieMeta = document.getElementById('ytCookieMeta');
+    const ytTestMsg = document.getElementById('ytTestMsg');
+    const testYtBtn = document.getElementById('testYtBtn');
+    const ytCookiePanel = document.getElementById('ytCookiePanel');
+
+    const biliDropzone = document.getElementById('biliDropzone');
+    const biliCookieInput = document.getElementById('biliCookieInput');
+    const biliCookieMeta = document.getElementById('biliCookieMeta');
+    const biliTestMsg = document.getElementById('biliTestMsg');
+    const testBiliBtn = document.getElementById('testBiliBtn');
+    const biliCookiePanel = document.getElementById('biliCookiePanel');
+
+    const pauseBanner = document.getElementById('pauseBanner');
+    const pauseBannerText = document.getElementById('pauseBannerText');
+    const bannerUploadYtBtn = document.getElementById('bannerUploadYtBtn');
+    const bannerUploadBiliBtn = document.getElementById('bannerUploadBiliBtn');
+    const bannerResumeBtn = document.getElementById('bannerResumeBtn');
+
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const retryBtn = document.getElementById('retryBtn');
+    const exportBtn = document.getElementById('exportBtn');
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function syncToggleStyles() {
+      lblSub.classList.toggle('active', dlSubs.checked);
+      lblVid.classList.toggle('active', dlVideo.checked);
+      lblAud.classList.toggle('active', dlAudio.checked);
+    }
+    [dlSubs, dlVideo, dlAudio].forEach(el => el.addEventListener('change', syncToggleStyles));
+    syncToggleStyles();
+
+    function analyzeUrls(text) {
+      const yt = new Set(), bili = new Set(), other = new Set();
+      const raw = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      for (const line of raw) {
+        const ytM = line.match(/(?:v=|youtu\.be\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);
+        if (ytM) { yt.add(ytM[1]); continue; }
+        const bvM = line.match(/\b(BV[0-9A-Za-z]{10})\b/);
+        if (bvM || /bilibili\.com|b23\.tv/i.test(line)) {
+          bili.add(bvM ? bvM[1] : line);
+          continue;
+        }
+        other.add(line);
+      }
+      return { yt: yt.size, bili: bili.size, other: other.size, total: yt.size + bili.size + other.size };
+    }
+
+    let urlsInitialized = false;
+
+    function syncUrlCount() {
+      const c = analyzeUrls(urlsInput.value);
+      urlCountEl.textContent = c.total
+        ? `共 ${c.total} 个有效链接（YT ${c.yt} · B站 ${c.bili}${c.other ? ' · 其他 ' + c.other : ''}）`
+        : '0 个有效链接';
+      try {
+        localStorage.setItem('yt_bili_urls_text', urlsInput.value);
+        localStorage.removeItem('yt_sub_urls_text');
+      } catch (_) {}
+    }
+
+    try {
+      const savedNew = localStorage.getItem('yt_bili_urls_text');
+      if (savedNew !== null) {
+        urlsInput.value = savedNew;
+        urlsInitialized = true;
+        syncUrlCount();
+      } else {
+        const savedOld = localStorage.getItem('yt_sub_urls_text');
+        if (savedOld !== null) {
+          urlsInput.value = savedOld;
+          urlsInitialized = true;
+          syncUrlCount();
+        }
+      }
+    } catch (_) {}
+
+    urlsInput.addEventListener('input', () => {
+      urlsInitialized = true;
+      syncUrlCount();
+    });
+    document.getElementById('clearUrlsBtn').addEventListener('click', () => {
+      urlsInitialized = true;
+      urlsInput.value = '';
+      syncUrlCount();
+    });
+
+    function renderOneCookie(metaEl, info, emptyHint) {
+      if (!info || !info.exists) {
+        metaEl.innerHTML = `<span style="color:var(--warn)">${emptyHint}</span>`;
+        return;
+      }
+      const src = info.source === 'uploaded' ? '前端上传' : '沿用 YDL GUI';
+      metaEl.innerHTML = `<b>${src}</b>：${info.lines} 条 · ${info.updated_at}`;
+    }
+
+    function renderCookies(cookies) {
+      if (!cookies) return;
+      renderOneCookie(ytCookieMeta, cookies.youtube, '未上传 YouTube Cookie');
+      renderOneCookie(biliCookieMeta, cookies.bilibili, '未上传 B站 Cookie（建议上传防 412）');
+    }
+
+    async function uploadCookieFile(platform, file, inputEl, metaEl, msgEl) {
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      metaEl.textContent = `正在上传 ${file.name}...`;
+      try {
+        const res = await fetchWithTimeout(`/api/upload-cookies?platform=${platform}`, { method: 'POST', body: fd }, 10000);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '上传失败');
+        renderCookies(data.cookies);
+        const info = data.cookies[platform];
+        msgEl.className = 'cookie-test-msg show ok';
+        msgEl.textContent = `已热更新（${info.lines} 条），可点检测或直接继续下载`;
+        refreshStatus();
+      } catch (e) {
+        metaEl.textContent = `上传失败: ${e.message}`;
+      } finally {
+        inputEl.value = '';
+      }
+    }
+
+    function bindCookieZone(platform, dropzone, inputEl, metaEl, msgEl, testBtn) {
+      dropzone.addEventListener('click', () => inputEl.click());
+      inputEl.addEventListener('change', e => uploadCookieFile(platform, e.target.files[0], inputEl, metaEl, msgEl));
+      dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) uploadCookieFile(platform, e.dataTransfer.files[0], inputEl, metaEl, msgEl);
+      });
+
+      testBtn.addEventListener('click', async () => {
+        const orig = testBtn.textContent;
+        testBtn.disabled = true;
+        testBtn.textContent = '检测中...';
+        msgEl.className = 'cookie-test-msg show';
+        msgEl.textContent = '正在测试访问...';
+        try {
+          const lines = urlsInput.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+          const sampleUrl = lines.find(l => platform === 'bilibili'
+            ? /bilibili\.com|b23\.tv|^BV[0-9A-Za-z]{10}$/i.test(l)
+            : /youtube\.com|youtu\.be/i.test(l)) || '';
+          const payloadUrl = sampleUrl && /^BV/i.test(sampleUrl) ? `https://www.bilibili.com/video/${sampleUrl}` : sampleUrl;
+          const res = await fetchWithTimeout('/api/test-cookie', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ platform, url: payloadUrl }),
+          }, 22000);
+          const data = await res.json();
+          msgEl.className = `cookie-test-msg show ${data.ok ? 'ok' : 'err'}`;
+          msgEl.textContent = data.message;
+        } catch (e) {
+          msgEl.className = 'cookie-test-msg show err';
+          msgEl.textContent = `检测超时或异常: ${e.message}`;
+        } finally {
+          testBtn.disabled = false;
+          testBtn.textContent = orig;
+        }
+      });
+    }
+
+    bindCookieZone('youtube', ytDropzone, ytCookieInput, ytCookieMeta, ytTestMsg, testYtBtn);
+    bindCookieZone('bilibili', biliDropzone, biliCookieInput, biliCookieMeta, biliTestMsg, testBiliBtn);
+    bannerUploadYtBtn.addEventListener('click', () => ytCookieInput.click());
+    bannerUploadBiliBtn.addEventListener('click', () => biliCookieInput.click());
+
+    startBtn.addEventListener('click', async () => {
+      if (!dlSubs.checked && !dlVideo.checked && !dlAudio.checked) {
+        alert('请至少勾选「下载字幕」「下载视频」「下载音频」中的一项！');
+        return;
+      }
+      startBtn.disabled = true;
+      try {
+        const payload = {
+          urls_text: urlsInput.value,
+          output_dir: document.getElementById('outputDir').value,
+          delay_sec: parseFloat(document.getElementById('delaySec').value || '6'),
+          priority_mode: document.getElementById('priorityMode').value,
+          skip_existing: document.getElementById('skipExisting').checked,
+          use_cookies: document.getElementById('useCookies').checked,
+          download_subs: dlSubs.checked,
+          download_video: dlVideo.checked,
+          download_audio: dlAudio.checked,
+          max_height: document.getElementById('maxHeight').value,
+          audio_format: document.getElementById('audioFormat').value,
+          clean_srt: document.getElementById('cleanSrt').checked,
+          bili_threads: parseInt(document.getElementById('biliThreads').value || '12', 10),
+          bili_cdn_optimize: document.getElementById('biliCdnOpt').checked,
+        };
+        const res = await fetchWithTimeout('/api/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || '启动失败');
+          return;
+        }
+        await refreshStatus();
+      } catch (e) {
+        alert(`启动失败: ${e.message}`);
+      } finally {
+        startBtn.disabled = false;
+      }
+    });
+
+    async function togglePause() {
+      pauseBtn.disabled = true;
+      bannerResumeBtn.disabled = true;
+      try {
+        const res = await fetchWithTimeout('/api/pause', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '操作失败');
+        await refreshStatus();
+      } catch (e) {
+        alert(`暂停/继续操作失败: ${e.message}`);
+      } finally {
+        pauseBtn.disabled = false;
+        bannerResumeBtn.disabled = false;
+      }
+    }
+    pauseBtn.addEventListener('click', togglePause);
+    bannerResumeBtn.addEventListener('click', togglePause);
+
+    stopBtn.addEventListener('click', async () => {
+      try {
+        await fetchWithTimeout('/api/stop', { method: 'POST' });
+        await refreshStatus();
+      } catch (e) {
+        alert(`停止请求失败: ${e.message}`);
+      }
+    });
+
+    retryBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetchWithTimeout('/api/retry-failed', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) alert(data.detail || '重试失败');
+        await refreshStatus();
+      } catch (e) {
+        alert(`重试请求失败: ${e.message}`);
+      }
+    });
+
+    exportBtn.addEventListener('click', async () => {
+      const res = await fetchWithTimeout('/api/export-missing');
+      const txt = await res.text();
+      if (!txt.trim()) {
+        alert('没有失败或遗漏的链接！');
+        return;
+      }
+      await navigator.clipboard.writeText(txt);
+      alert(`已复制 ${txt.split('\n').length} 条未完成/失败链接到剪贴板`);
+    });
+
+    const STATUS_MAP = {
+      idle: ['空闲', ''],
+      running: ['运行中', 'running'],
+      paused: ['已暂停', 'paused'],
+      finished: ['已完成', 'finished'],
+      stopped: ['已停止', 'stopped'],
+    };
+
+    const TASK_STATUS_LABEL = {
+      pending: '排队中',
+      running: '处理中...',
+      completed: '成功',
+      skipped: '已有跳过',
+      no_subs: '确认无字幕',
+      members_only: '会员专享',
+      failed: '失败',
+    };
+
+    const PLAT_LABEL = { youtube: 'YouTube', bilibili: 'B站', other: '其他' };
+
+    function esc(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    document.getElementById('clearBoardBtn').addEventListener('click', async () => {
+      try {
+        const res = await fetchWithTimeout('/api/clear', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || '清空失败');
+          return;
+        }
+        await refreshStatus();
+      } catch (e) {
+        alert(`清空失败: ${e.message}`);
+      }
+    });
+
+    let nextPollMs = 1200;
+
+    async function refreshStatus() {
+      try {
+        const res = await fetchWithTimeout('/api/status', {}, 5000);
+        const d = await res.json();
+        nextPollMs = d.status === 'running' ? 500 : 1200;
+
+        if (!urlsInitialized) {
+          urlsInitialized = true;
+          if (!urlsInput.value && d.urls_text) {
+            urlsInput.value = d.urls_text;
+            syncUrlCount();
+          }
+        }
+
+        document.getElementById('ytdlpBadge').textContent = `yt-dlp: ${d.yt_dlp_version}`;
+        const badge = document.getElementById('statusBadge');
+        const [stLabel, stCls] = STATUS_MAP[d.status] || ['未知', ''];
+        badge.textContent = stLabel;
+        badge.className = `pill ${stCls}`;
+
+        renderCookies(d.cookies);
+
+        if (d.status === 'paused') {
+          pauseBanner.className = `banner show ${d.cookie_needs_update ? 'warn' : 'ready'}`;
+          pauseBannerText.textContent = d.pause_reason || '任务已暂停，可上传新 Cookie 后点击「继续下载」。';
+          ytCookiePanel.classList.toggle('attention', d.cookie_needs_update === 'youtube');
+          biliCookiePanel.classList.toggle('attention', d.cookie_needs_update === 'bilibili');
+        } else {
+          pauseBanner.className = 'banner';
+          ytCookiePanel.classList.remove('attention');
+          biliCookiePanel.classList.remove('attention');
+        }
+
+        const active = d.status === 'running' || d.status === 'paused';
+        startBtn.disabled = active;
+        pauseBtn.disabled = !active;
+        pauseBtn.textContent = d.status === 'paused' ? '继续下载' : '暂停';
+        pauseBtn.className = d.status === 'paused' ? 'primary' : 'warn';
+        stopBtn.disabled = !active;
+
+        const unresolved = d.counts.failed + d.counts.pending + d.counts.no_subs + (d.counts.members_only || 0);
+        retryBtn.disabled = active || unresolved === 0;
+        exportBtn.disabled = unresolved === 0;
+
+        document.getElementById('cntTotal').textContent = d.counts.total;
+        document.getElementById('cntCompleted').textContent = d.counts.completed;
+        document.getElementById('cntSkipped').textContent = d.counts.skipped;
+        document.getElementById('cntFailed').textContent = d.counts.failed;
+        document.getElementById('cntMembers').textContent = d.counts.members_only || 0;
+        document.getElementById('cntNoSubs').textContent = d.counts.no_subs;
+        document.getElementById('cntPending').textContent = d.counts.pending + d.counts.running;
+
+        const doneCount = d.counts.completed + d.counts.skipped + d.counts.failed + d.counts.no_subs + (d.counts.members_only || 0);
+        const pct = d.counts.total > 0 ? Math.round((doneCount / d.counts.total) * 100) : 0;
+        document.getElementById('progressFill').style.width = `${pct}%`;
+
+        document.getElementById('timeInfo').textContent = d.started_at
+          ? `开始: ${d.started_at}${d.finished_at ? ' | 结束: ' + d.finished_at : ''}`
+          : '';
+
+        const liveBox = document.getElementById('liveProgressBox');
+        const runningTask = d.tasks.find(t => t.status === 'running');
+        if (runningTask) {
+          liveBox.style.display = 'block';
+          const pctVal = Number(runningTask.progress || 0).toFixed(1);
+          document.getElementById('liveStageText').textContent =
+            `#${runningTask.index} [${runningTask.video_id || runningTask.platform}] ${runningTask.stage || '处理中...'}`;
+          const parts = [`${pctVal}%`];
+          if (runningTask.size_str) parts.push(runningTask.size_str);
+          if (runningTask.speed_str) parts.push(runningTask.speed_str);
+          if (runningTask.eta_str) parts.push(`ETA ${runningTask.eta_str}`);
+          document.getElementById('liveMetricText').textContent = parts.join(' · ');
+          document.getElementById('liveTaskFill').style.width = `${Math.min(100, Math.max(0, Number(runningTask.progress || 0)))}%`;
+        } else {
+          liveBox.style.display = 'none';
+        }
+
+        const tbody = document.getElementById('taskBody');
+        if (d.tasks.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center; padding:24px;">暂无任务，请粘贴 YouTube 或 B站 链接并点击「开始批量下载」</td></tr>';
+        } else {
+          tbody.innerHTML = d.tasks.map(t => {
+            const detail = t.output_file || t.error || '';
+            const subInfo = t.lang ? `${esc(t.source_type)} · ${esc(t.lang)}` : '<span class="muted">-</span>';
+            const plat = t.platform || 'youtube';
+            let statusCell = `<span class="tag ${t.status}">${TASK_STATUS_LABEL[t.status] || t.status}</span>`;
+            if (t.status === 'running') {
+              const p = Math.min(100, Math.max(0, Number(t.progress || 0)));
+              statusCell += `<div style="margin-top:4px; height:5px; background:#0b0e12; border-radius:99px; overflow:hidden;"><div style="height:100%; width:${p}%; background:var(--info);"></div></div><div class="mono muted" style="font-size:10.5px; margin-top:2px;">${p.toFixed(0)}% ${esc(t.speed_str || '')}</div>`;
+            }
+            return `<tr>
+              <td class="mono">${t.index}</td>
+              <td><span class="tag plat-${plat}">${PLAT_LABEL[plat] || plat}</span></td>
+              <td class="mono">${esc(t.video_id || '-')}</td>
+              <td>${esc(t.title || t.url)}</td>
+              <td>${subInfo}</td>
+              <td>${statusCell}</td>
+              <td style="word-break:break-all;">${esc(detail)}</td>
+            </tr>`;
+          }).join('');
+        }
+
+        const logsBox = document.getElementById('logsBox');
+        const atBottom = logsBox.scrollTop + logsBox.clientHeight >= logsBox.scrollHeight - 20;
+        logsBox.textContent = d.logs.length ? d.logs.join('\n') : '等待启动...';
+        if (atBottom) logsBox.scrollTop = logsBox.scrollHeight;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function pollLoop() {
+      await refreshStatus();
+      setTimeout(pollLoop, nextPollMs);
+    }
+    pollLoop();
+  </script>
+</body>
+</html>
