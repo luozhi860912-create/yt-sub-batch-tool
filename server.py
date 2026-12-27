@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 import uvicorn
 import yt_dlp
+from learning_asset_protocol import learning_root, sha256_bytes, stable_content_id, write_manifest
 
 BASE_DIR = Path(__file__).resolve().parent
 YT_COOKIE_PATH = BASE_DIR / "yt_cookies.txt"
@@ -1698,6 +1699,12 @@ class TestCookieRequest(BaseModel):
     url: str = ""
 
 
+class LearningExportRequest(BaseModel):
+    video_id: str
+    title: str = ""
+    platform: str = ""
+
+
 @app.get("/")
 def serve_index() -> FileResponse:
     return FileResponse(
@@ -1709,6 +1716,68 @@ def serve_index() -> FileResponse:
 @app.get("/api/health")
 def health() -> JSONResponse:
     return JSONResponse({"ok": True})
+
+
+@app.get("/api/learning-assets/inbox")
+def learning_assets_inbox() -> JSONResponse:
+    root = learning_root()
+    items = []
+    inbox = root / "inbox"
+    if inbox.is_dir():
+        for directory in sorted(inbox.iterdir(), key=lambda item: item.name.casefold()):
+            try:
+                manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+                if manifest.get("schema_version") == 1:
+                    items.append({"content_id": manifest.get("content_id"), "title": manifest.get("title"), "status": manifest.get("status")})
+            except (OSError, ValueError, TypeError):
+                continue
+    return JSONResponse({"root": str(root), "items": items})
+
+
+@app.post("/api/learning-assets/export-subtitles")
+def export_subtitles_to_learning_inbox(req: LearningExportRequest) -> JSONResponse:
+    """Copy completed subtitle files into the shared inbox; never copies media or credentials."""
+    video_id = req.video_id.strip()
+    if not video_id or any(char in video_id for char in "\\/:\x00"):
+        raise HTTPException(status_code=400, detail="视频 ID 不正确")
+    with STATE_LOCK:
+        output_dir = str(STATE.get("output_dir") or DEFAULT_OUTPUT_DIR)
+        task = next((dict(item) for item in STATE.get("tasks", []) if item.get("video_id") == video_id), {})
+    outputs = find_existing_outputs(output_dir, video_id)
+    subtitles = [Path(item) for item in outputs.get("srt", [])]
+    if not subtitles:
+        raise HTTPException(status_code=404, detail="没有找到该视频已下载的 SRT 字幕")
+    raw_by_name = [(path.name, path.read_bytes()) for path in subtitles]
+    combined_hash = sha256_bytes(b"\\n".join(name.encode("utf-8") + b"\\0" + raw for name, raw in raw_by_name))
+    content_id = stable_content_id(req.platform or task.get("platform") or "unknown", video_id, combined_hash)
+    root = learning_root()
+    package = root / "inbox" / content_id
+    source_dir = package / "source"
+    source_dir.mkdir(parents=True, exist_ok=True)
+    assets = []
+    for index, (name, raw) in enumerate(raw_by_name, 1):
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(name).name)[:140] or f"subtitle-{index}.srt"
+        relative = f"source/{index:02d}-{safe_name}"
+        target = package / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name("." + target.name + ".tmp")
+        temp.write_bytes(raw)
+        os.replace(temp, target)
+        assets.append({"role": "subtitle_original", "relative_path": relative})
+    manifest = {
+        "content_id": content_id, "content_revision": "1", "source_hash": combined_hash,
+        "unitization_version": "v51-cue-unit-v1", "translation_revision": 0,
+        "content_type": "subtitle", "title": req.title.strip() or task.get("title") or video_id,
+        "category": str(req.platform or task.get("platform") or "unknown"),
+        "original_language": "unknown", "source_platform": req.platform or task.get("platform") or "unknown",
+        "source_id": video_id, "source_url": "", "assets": assets,
+        "audio_track": {"track_id": None, "language": "unknown", "kind": "unknown", "audio_verified": False},
+        "subtitle_origin": "unknown", "en_origin": "unknown", "zh_origin": "unknown",
+        "alignment_status": "needs_review", "status": "needs_translation",
+        "ready_for_reading": False, "ready_for_original_listening": False,
+    }
+    write_manifest(package, manifest)
+    return JSONResponse({"ok": True, "content_id": content_id, "status": manifest["status"], "files": len(assets), "learning_root": str(root)})
 
 
 @app.post("/api/upload-cookies")
