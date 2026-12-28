@@ -662,6 +662,18 @@ def build_format_selector(download_video: bool, download_audio: bool, max_height
     return f"{audio}/best"
 
 
+def classify_audio_kind(track: dict | None) -> tuple[str, str]:
+    """Language metadata alone cannot establish whether a track is original or dubbed."""
+    if not isinstance(track, dict):
+        return "unknown", "unknown"
+    explicit = " ".join(str(track.get(key) or "") for key in ("audio_kind", "track_type", "format_note", "format", "name", "description")).casefold()
+    if any(token in explicit for token in ("auto dub", "auto-dub", "dubbed", "dubbing", "配音", "译制")):
+        return "dub", "metadata_label"
+    if any(token in explicit for token in ("original audio", "original language", "原声", "原始音轨")):
+        return "original", "metadata_label"
+    return "unknown", "unknown"
+
+
 def format_bytes(num: float | int | None) -> str:
     if not num or num <= 0:
         return "0 B"
@@ -1130,10 +1142,14 @@ def download_one_task(
             selected_audio = next((fmt for fmt in req_fmts if fmt.get("acodec") not in (None, "none") and fmt.get("vcodec") in (None, "none")), None)
             if selected_audio is None and info.get("acodec") not in (None, "none"):
                 selected_audio = info
+            audio_kind, kind_evidence = classify_audio_kind(selected_audio)
             audio_track = {
                 "track_id": str((selected_audio or {}).get("format_id") or "") or None,
                 "language": str((selected_audio or {}).get("language") or "unknown"),
-                "kind": "original" if selected_audio else "unknown",
+                "kind": audio_kind,
+                "kind_evidence": kind_evidence,
+                "language_confidence": "metadata" if selected_audio and (selected_audio or {}).get("language") else "unknown",
+                "is_auto_dub": True if audio_kind == "dub" else None,
                 "audio_verified": bool(selected_audio and str(selected_audio.get("language") or "").lower().startswith("en")),
             }
             if (
@@ -1426,7 +1442,7 @@ def ensure_worker_running() -> None:
         WORKER_THREAD.start()
 
 
-def check_skip_existing(output_dir: str, vid: str, download_subs: bool, download_video: bool, download_audio: bool) -> list[str] | None:
+def check_skip_existing(output_dir: str, vid: str, download_subs: bool, download_video: bool, download_audio: bool, prefer_english_audio: bool = False, prior_audio_track: dict | None = None) -> list[str] | None:
     if not vid:
         return None
     existing = find_existing_outputs(output_dir, vid)
@@ -1442,6 +1458,10 @@ def check_skip_existing(output_dir: str, vid: str, download_subs: bool, download
     if download_audio:
         if not existing["audio"]:
             return None
+        if prefer_english_audio:
+            language = str((prior_audio_track or {}).get("language") or "unknown").casefold()
+            if not language.startswith("en"):
+                return None
         matched.append(os.path.basename(existing["audio"][0]))
     return matched if matched else None
 
@@ -1489,7 +1509,7 @@ def worker_loop() -> None:
             platform = task.get("platform", "youtube")
 
             if skip_existing and vid:
-                skipped_files = check_skip_existing(output_dir, vid, download_subs, download_video, download_audio)
+                skipped_files = check_skip_existing(output_dir, vid, download_subs, download_video, download_audio, prefer_english_audio, task.get("audio_track"))
                 if skipped_files:
                     with STATE_LOCK:
                         STATE["tasks"][next_idx].update(
